@@ -1,6 +1,9 @@
 package ifsuldeminas.edu.br.documentos.security;
 
-import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,14 +20,8 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.io.IOException;
-import java.util.Arrays;
-import java.util.List;
+import jakarta.servlet.http.HttpServletResponse;
 
-/**
- * Este sistema não tem login próprio: valida o token do ifsistem-auth (resource server).
- * O claim "perfil" vira ROLE_ALUNO, ROLE_SERVIDOR etc.
- */
 @Configuration
 public class SecurityConfig {
 
@@ -43,7 +40,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/health", "/error", "/public/**", "/dev/**").permitAll()
                         .requestMatchers("/atendimento/**").hasAnyRole("SERVIDOR", "ADMINISTRADOR")
-                        .requestMatchers(HttpMethod.POST, "/solicitacoes").hasRole("ALUNO")
+                        .requestMatchers(HttpMethod.POST, "/solicitacoes").hasAnyRole("ALUNO", "ADMINISTRADOR")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(conversorDePerfil()))
@@ -74,6 +71,7 @@ public class SecurityConfig {
         cors.setAllowedOrigins(lista);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        cors.setExposedHeaders(List.of("Content-Disposition"));
         cors.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource fonte = new UrlBasedCorsConfigurationSource();
         fonte.registerCorsConfiguration("/**", cors);
