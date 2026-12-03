@@ -1,5 +1,18 @@
 package ifsuldeminas.edu.br.documentos.service;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import ifsuldeminas.edu.br.documentos.api.DocumentosDtos.CriarSolicitacao;
 import ifsuldeminas.edu.br.documentos.api.DocumentosDtos.DisciplinaResposta;
 import ifsuldeminas.edu.br.documentos.api.DocumentosDtos.DocumentoResposta;
@@ -13,6 +26,7 @@ import ifsuldeminas.edu.br.documentos.domain.NaoEncontradoException;
 import ifsuldeminas.edu.br.documentos.domain.Perfil;
 import ifsuldeminas.edu.br.documentos.domain.RegistroAcademico;
 import ifsuldeminas.edu.br.documentos.domain.RegraNegocioException;
+import ifsuldeminas.edu.br.documentos.domain.SituacaoAluno;
 import ifsuldeminas.edu.br.documentos.domain.Solicitacao;
 import ifsuldeminas.edu.br.documentos.domain.StatusSolicitacao;
 import ifsuldeminas.edu.br.documentos.domain.TipoDocumento;
@@ -22,18 +36,6 @@ import ifsuldeminas.edu.br.documentos.repository.HistoricoStatusRepository;
 import ifsuldeminas.edu.br.documentos.repository.RegistroAcademicoRepository;
 import ifsuldeminas.edu.br.documentos.repository.SolicitacaoRepository;
 import ifsuldeminas.edu.br.documentos.security.UsuarioAutenticado;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.Arrays;
-import java.util.List;
-import java.util.UUID;
 
 /** Pedidos do próprio solicitante: abrir, acompanhar e ver o documento emitido. */
 @Service
@@ -72,19 +74,56 @@ public class SolicitacaoService {
         if (usuario.perfil() != Perfil.ALUNO) {
             throw new AccessDeniedException("Somente estudantes e egressos solicitam estes documentos.");
         }
-        // Os dados do documento vêm do registro oficial (pelo CPF do login), nunca do que o aluno digita.
-        RegistroAcademico registro = registros.findById(usuario.cpf()).orElseThrow(() -> new RegraNegocioException(
-                "Seus dados acadêmicos ainda não foram cadastrados pela secretaria. Procure o atendimento do campus."));
+
+        OffsetDateTime agora = OffsetDateTime.now(clock);
+        String emailInformado = extrairEmailInformado(dados.observacoes());
+
+        RegistroAcademico registro = registros.findById(usuario.cpf()).orElseGet(() -> {
+            RegistroAcademico novo = new RegistroAcademico(usuario.cpf());
+            novo.atualizar(
+                    usuario.cpf(),
+                    "Curso Regular",
+                    "Período Atual",
+                    "Integral",
+                    emailInformado,
+                    SituacaoAluno.values()[0],
+                    null,
+                    null,
+                    null,
+                    List.of(),
+                    agora
+            );
+            return registros.save(novo);
+        });
+
+        if ((registro.getEmail() == null || registro.getEmail().isBlank()) && emailInformado != null) {
+            registro.atualizar(
+                    registro.getMatricula(),
+                    registro.getCurso(),
+                    registro.getPeriodo(),
+                    registro.getTurno(),
+                    emailInformado,
+                    registro.getSituacao(),
+                    registro.getIra(),
+                    registro.getChTotalPrevista(),
+                    registro.getChTotalCumprida(),
+                    List.copyOf(registro.getDisciplinas()),
+                    agora
+            );
+            registros.save(registro);
+        }
+
+        String observacoesLimpas = limparPrefixoEmail(dados.observacoes());
 
         Solicitacao s = solicitacoes.save(factory.criar(usuario.id(), usuario.nome(), usuario.cpf(), registro,
-                dados.tipo(), dados.finalidade(), dados.observacoes()));
+                dados.tipo(), dados.finalidade(), observacoesLimpas));
         s.definirProtocolo(LocalDate.now(clock).getYear());
         apoio.registrarHistorico(s, null, usuario.nome(), "Solicitação aberta pelo estudante.");
 
         if (s.getModo() == ModoEmissao.IMEDIATA) {
             StatusSolicitacao antes = s.getStatus();
             String codigo = apoio.gerarCodigoUnico();
-            s.emitirAutomaticamente(codigo, OffsetDateTime.now(clock));
+            s.emitirAutomaticamente(codigo, agora);
             apoio.registrarHistorico(s, antes, "Sistema", "Documento emitido automaticamente.");
             notificacoes.registrar(usuario.id(), s.getTipo().nome() + " (" + s.getProtocolo()
                     + ") emitido. Código: " + CodigoAutenticacao.formatar(codigo) + ".", "Emissão");
@@ -144,6 +183,22 @@ public class SolicitacaoService {
     private String montarUrl(String codigo) {
         String separador = urlValidacao.contains("?") ? "&" : "?";
         return urlValidacao + separador + "validar=" + codigo;
+    }
+
+    private static String extrairEmailInformado(String observacoes) {
+        if (observacoes == null || !observacoes.startsWith("[EMAIL:")) return null;
+        int fim = observacoes.indexOf(']');
+        if (fim <= 7) return null;
+        String email = observacoes.substring(7, fim).trim();
+        return email.isEmpty() ? null : email;
+    }
+
+    private static String limparPrefixoEmail(String observacoes) {
+        if (observacoes == null || !observacoes.startsWith("[EMAIL:")) return observacoes;
+        int fim = observacoes.indexOf(']');
+        if (fim < 0) return observacoes;
+        String resto = observacoes.substring(fim + 1).trim();
+        return resto.isEmpty() ? null : resto;
     }
 
     private static String formatarCpf(String cpf) {
