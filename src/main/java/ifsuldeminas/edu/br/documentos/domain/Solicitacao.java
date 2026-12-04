@@ -1,5 +1,10 @@
 package ifsuldeminas.edu.br.documentos.domain;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,11 +15,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
-
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.util.UUID;
 
 /** Pedido de documento. Guarda uma cópia dos dados do aluno no momento do pedido/emissão. */
 @Entity
@@ -149,7 +149,33 @@ public class Solicitacao {
         this.motivoCorrecao = motivo.trim();
         this.atualizadoEm = agora;
     }
+public void reenviarCorrecao(String observacoes, OffsetDateTime agora) {
+    if (status != StatusSolicitacao.CORRECAO_SOLICITADA) {
+        throw new TransicaoInvalidaException(
+                "Só é possível reenviar pedidos com correção solicitada."
+        );
+    }
 
+    if (observacoes == null || observacoes.isBlank()) {
+        throw new RegraNegocioException(
+                "Descreva a correção realizada."
+        );
+    }
+
+    String texto = observacoes.trim();
+
+    if (texto.length() > 1000) {
+        throw new RegraNegocioException(
+                "A correção pode ter até 1000 caracteres."
+        );
+    }
+
+    this.observacoes = texto;
+    this.status = StatusSolicitacao.AGUARDANDO_VALIDACAO;
+    this.responsavel = "Fila da Secretaria";
+    this.motivoCorrecao = null;
+    this.atualizadoEm = agora;
+}
     public void emitir(String servidor, String codigo, OffsetDateTime agora) {
         if (status != StatusSolicitacao.EM_ANALISE) {
             throw new TransicaoInvalidaException("Inicie a análise antes de emitir o documento.");

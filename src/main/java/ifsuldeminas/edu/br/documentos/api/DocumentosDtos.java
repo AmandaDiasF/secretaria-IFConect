@@ -1,5 +1,10 @@
 package ifsuldeminas.edu.br.documentos.api;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+
 import ifsuldeminas.edu.br.documentos.domain.Disciplina;
 import ifsuldeminas.edu.br.documentos.domain.Finalidade;
 import ifsuldeminas.edu.br.documentos.domain.HistoricoStatus;
@@ -19,11 +24,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.util.List;
-
 /** Todos os DTOs (records) do módulo, agrupados como no padrão da turma. */
 public final class DocumentosDtos {
     private DocumentosDtos() {
@@ -42,6 +42,15 @@ public final class DocumentosDtos {
             @NotNull(message = "Informe a finalidade do documento.") Finalidade finalidade,
             @Size(max = 1000, message = "As observações podem ter até 1000 caracteres.") String observacoes) {
     }
+
+    public record CorrigirSolicitacao(
+        @NotBlank(message = "Descreva a correção realizada.")
+        @Size(
+                max = 1000,
+                message = "A correção pode ter até 1000 caracteres."
+        )
+        String observacoes) {
+}
 
     public record SolicitacaoResposta(
             String protocolo, String tipo, String tipoNome, String modo,
