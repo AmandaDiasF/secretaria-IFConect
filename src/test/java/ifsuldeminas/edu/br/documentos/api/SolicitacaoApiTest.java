@@ -1,33 +1,36 @@
 package ifsuldeminas.edu.br.documentos.api;
 
-import com.jayway.jsonpath.JsonPath;
-import ifsuldeminas.edu.br.documentos.domain.Disciplina;
-import ifsuldeminas.edu.br.documentos.domain.RegistroAcademico;
-import ifsuldeminas.edu.br.documentos.domain.SituacaoAluno;
-import ifsuldeminas.edu.br.documentos.repository.RegistroAcademicoRepository;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import java.math.BigDecimal;
-import java.time.OffsetDateTime;
-import java.util.List;
-import java.util.UUID;
+import com.jayway.jsonpath.JsonPath;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
-import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import ifsuldeminas.edu.br.documentos.domain.Disciplina;
+import ifsuldeminas.edu.br.documentos.domain.RegistroAcademico;
+import ifsuldeminas.edu.br.documentos.domain.SituacaoAluno;
+import ifsuldeminas.edu.br.documentos.repository.RegistroAcademicoRepository;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -60,6 +63,7 @@ class SolicitacaoApiTest {
 
     private RequestPostProcessor aluno() { return usuario(CPF_ALUNO, "Mariana Souza Mendes", "ALUNO"); }
     private RequestPostProcessor secretaria() { return usuario("22222222222", "Secretaria Campus", "SERVIDOR"); }
+    private RequestPostProcessor administrador() { return usuario("44444444444", "Admin Campus", "ADMINISTRADOR"); }
 
     private String pedir(String tipo, String finalidade, String obs) throws Exception {
         String corpo = "{\"tipo\":\"" + tipo + "\",\"finalidade\":\"" + finalidade + "\",\"observacoes\":\"" + obs + "\"}";
@@ -93,11 +97,30 @@ class SolicitacaoApiTest {
     }
 
     @Test
-    void alunoSemRegistroAcademicoRecebe422() throws Exception {
+    void administradorTemPermissoesDeServidor() throws Exception {
+        mvc.perform(get("/atendimento/fila").with(administrador()))
+                .andExpect(status().isOk());
+        mvc.perform(get("/atendimento/indicadores").with(administrador()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void preflightCorsOrigemVercelAceito() throws Exception {
+        mvc.perform(options("/solicitacoes/minhas")
+                        .header("Origin", "https://frontend-documentos-academicos-ifco.vercel.app")
+                        .header("Access-Control-Request-Method", "GET")
+                        .header("Access-Control-Request-Headers", "Authorization,Content-Type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin",
+                        "https://frontend-documentos-academicos-ifco.vercel.app"));
+    }
+
+    @Test
+    void alunoSemRegistroAcademicoEAutoCadastrado() throws Exception {
         mvc.perform(post("/solicitacoes").with(usuario("99999999999", "Sem Registro", "ALUNO"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"tipo\":\"DECLARACAO_MATRICULA\",\"finalidade\":\"USO_PESSOAL\"}"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isCreated());
     }
 
     @Test
