@@ -174,6 +174,12 @@ public final class DocumentosDtos {
     }
 
     // ---------- quem sou eu ----------
-    public record Eu(String id, String nome, String cpf, String perfil) {
+     public record Eu(
+            String id,
+            String nome,
+            String cpf,
+            String perfil,
+            String matricula
+    ) {
     }
 }

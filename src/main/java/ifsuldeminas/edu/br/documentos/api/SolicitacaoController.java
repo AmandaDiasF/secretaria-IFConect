@@ -34,16 +34,17 @@ public class SolicitacaoController {
     }
 
     @GetMapping("/me")
-    public Eu eu(@AuthenticationPrincipal Jwt jwt) {
-        UsuarioAutenticado u = UsuarioAutenticado.de(jwt);
+   public Eu eu(@AuthenticationPrincipal Jwt jwt) {
+    UsuarioAutenticado u = UsuarioAutenticado.de(jwt);
 
-        return new Eu(
-                u.id().toString(),
-                u.nome(),
-                u.cpf(),
-                u.perfil() == null ? null : u.perfil().name()
-        );
-    }
+    return new Eu(
+            u.id().toString(),
+            u.nome(),
+            u.cpf(),
+            u.perfil() == null ? null : u.perfil().name(),
+            u.matricula()
+    );
+}
 
     @GetMapping("/tipos-documento")
     public List<TipoDocumentoResposta> tipos() {

@@ -99,20 +99,19 @@ public class SolicitacaoService {
                     RegistroAcademico novo =
                             new RegistroAcademico(usuario.cpf());
 
-                    novo.atualizar(
-                            usuario.cpf(),
-                            "Curso Regular",
-                            "Período Atual",
-                            "Integral",
-                            emailInformado,
-                            SituacaoAluno.values()[0],
-                            null,
-                            null,
-                            null,
-                            List.of(),
-                            agora
-                    );
-
+                         novo.atualizar(
+                                usuario.matricula(),
+                                "Curso Regular",
+                                "Período Atual",
+                                "Integral",
+                                emailInformado,
+                                SituacaoAluno.values()[0],
+                                null,
+                                null,
+                                null,
+                                List.of(),
+                                agora
+                         );
                     return registros.save(novo);
                 });
 
